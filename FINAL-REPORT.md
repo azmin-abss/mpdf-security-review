@@ -1113,7 +1113,7 @@ The second check refuted each of these, or found no security effect. The checker
 
 ## Incident-specific addendum: unsafe deserialization through forged inline-object markers
 
-Added after the original audit to assess the reported incidents involving `financio-api` and `api.abssconnect.com`. This is a focused source and history analysis, not a new entry in the 93-finding totals above. The two application repositories and their deployed dependency versions were not inspected.
+Added after the original audit to assess the reported incidents involving `financio-api` and `api.abssconnect.com`. The owner-supplied narrative of HTML originating in an imported spreadsheet, storage in an invoice memo, unescaped insertion into PDF HTML, and a resulting file-write impact belongs specifically to **financio-api**. The subsequently supplied detailed application remediation report belongs specifically to **api.abssconnect.com**. These are separate evidence sets. This is a focused source and history analysis, not a new entry in the 93-finding totals above; neither application repository nor its deployed dependency versions was independently inspected in this session.
 
 ### Conclusion
 
@@ -1123,13 +1123,13 @@ This is distinct from the audit's conditional annotation-attachment finding `X-e
 
 ### Attack and rendering path
 
-1. An attacker supplies text through an imported spreadsheet invoice memo. The host application incorporates that value into HTML passed to `Mpdf::WriteHTML()` without treating it as plain text.
+1. **Owner-reported financio-api path:** an attacker supplies HTML through an imported spreadsheet invoice memo. financio-api stores that value and incorporates it into HTML passed to `Mpdf::WriteHTML()` without escaping it or otherwise preserving its plain-text boundary.
 2. Numeric character references representing mPDF's internal three-byte object marker survive HTML processing. The marker constant is declared at `src/Mpdf.php:40`.
 3. The literal-byte replacement in `AdjustHTML()` at `src/Mpdf.php:27210` does not remove the numeric-character-reference form before entity decoding.
 4. Core-font conversion at `src/Mpdf.php:13487-13493`, or the `<tts>`, `<ttz>`, and `<tta>` conversion at `src/Mpdf.php:13537-13543`, can reconstruct the marker bytes in rendered text.
 5. The renderer recognizes the reconstructed marker as an inline object at `src/Mpdf.php:7859-7860` and calls `_getObjAttr()`.
 6. `_getObjAttr()` parses the marker payload and calls `unserialize($sp['objattr'])` without `allowed_classes => false` at `src/Mpdf.php:9114`.
-7. PHP instantiates any named class available in the rendering process. A usable property-oriented-programming gadget in the application's installed dependencies determines the resulting filesystem or code-execution impact.
+7. PHP instantiates any named class available in the rendering process. A usable property-oriented-programming gadget in the application's installed dependencies determines the resulting filesystem or code-execution impact. The financio-api owner reports that this chain enabled server-side file writing; the specific write-capable gadget was not supplied or independently verified here.
 
 The relevant boundary is not ordinary HTML injection alone: the decisive defect is that attacker-controlled text becomes serialized object data and reaches PHP `unserialize()` with class instantiation enabled.
 
@@ -1146,7 +1146,7 @@ The official CVE record was retrieved from the MITRE CVE API and confirms this m
 
 The CVE describes encoded `&#187;&#164;&#172;` marker text surviving sanitization, reconstruction through `mb_convert_encoding()` in a core-font context, and subsequent unrestricted deserialization by `_getObjAttr()`.
 
-**Impact clarification:** the published CVE demonstrates arbitrary file deletion through `Wtpklistpdf\Dompdf\Cpdf::__destruct()`, which iterates `imageCache` and calls `unlink()`. The CVE does not itself establish arbitrary file writing in these two applications. A file-write outcome requires a suitable write-capable gadget available in the deployed application. The unsafe-deserialization primitive is the same, but the incident report should distinguish the demonstrated delete gadget from any separately verified write gadget.
+**Impact clarification and attribution:** the **financio-api owner reports arbitrary file writing**, but this session did not independently reproduce that outcome or identify its gadget. Separately, the published CVE demonstrates arbitrary **file deletion in the named WordPress product** through `Wtpklistpdf\Dompdf\Cpdf::__destruct()`, which iterates `imageCache` and calls `unlink()`. The CVE does not itself establish financio-api's file-write impact, which requires a suitable write-capable gadget in financio-api's deployed dependencies. The unsafe-deserialization primitive is shared, but the two impacts and evidence owners must not be conflated. No file-write impact has been supplied for api.abssconnect.com by this clarification.
 
 ### Fixed source and versions
 
@@ -1177,9 +1177,13 @@ A related preceding commit, `f24f3a4cc3ca0a98084a7fbba39314e3638eff92`, rechecks
 6. For incident response, preserve the original imported spreadsheet, stored memo value, generated PDF request, PHP and package versions, relevant application and web-server logs, and evidence of changed or deleted files. Check whether vulnerable PDF-generation endpoints were reachable by lower-privileged users.
 7. Rotate secrets if investigation shows that configuration files or credentials were deleted, modified, disclosed, or otherwise accessed. Apply the same containment and dependency review to both applications and any other service rendering attacker-influenced HTML with the affected mPDF version.
 
-### Residual application-level uncertainty
+### Attribution and residual application-level uncertainty
 
-This analysis identifies the matching mPDF component from source, project history, regression tests, and the official CVE record. It does not confirm the exact routes, deployed versions, sanitization behavior, available gadget chains, or filesystem outcome in `financio-api` or `api.abssconnect.com`; those facts require inspection of the applications and affected environments.
+The subsequently supplied detailed application remediation guide—including the Blade/PHP template paths, controller line numbers, mPDF lockfile 8.3.1 versus installed-tree 8.2.7 mismatch, PhpSpreadsheet 1.25.2 lock, package-version recommendations, renderer options, and closure checklist—belongs **specifically to `api.abssconnect.com`, not `financio-api`**. The HTML dashboard reproduces that guide under an explicit api.abssconnect.com-only scope and corrects its outdated mPDF version conclusion using the v8.3.3 fix verified above.
+
+financio-api has an owner-reported incident narrative, but no equivalent detailed application-source evidence or dependency inventory has been supplied for it. The general parser analysis, upgrade recommendation, output-encoding requirement, gadget-chain review, and incident-response guidance apply to both applications only as shared mPDF security guidance. They do not transfer api.abssconnect.com's reported templates, routes, or installed versions to financio-api, and they do not transfer financio-api's reported file-write impact to api.abssconnect.com.
+
+This analysis identifies the matching mPDF component from source, project history, regression tests, and the official CVE record. It does not independently confirm the exact routes, deployed versions, sanitization behavior, available gadget chains, or filesystem outcome in either application. The api.abssconnect.com details are supplied reporting reproduced for remediation tracking; financio-api requires its own application and environment inspection.
 
 ## Sources
 
